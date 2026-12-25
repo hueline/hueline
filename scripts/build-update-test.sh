@@ -64,27 +64,8 @@ build() {
 build 0.0.1 1 old
 build 0.0.2 2 new
 
-echo "==> Signing the update and the feed"
-SIGNATURE="$("$BIN/sign_update" --account "$ACCOUNT" "$OUT/www/HuelineUpdateTest-0.0.2.zip")"
-cat > "$OUT/www/appcast.xml" <<XML
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-  <channel>
-    <title>$NAME</title>
-    <item>
-      <title>Version 0.0.2</title>
-      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
-      <sparkle:version>2</sparkle:version>
-      <sparkle:shortVersionString>0.0.2</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[Test update. Nothing is new except the version number.]]></description>
-      <enclosure url="$FEED/HuelineUpdateTest-0.0.2.zip" $SIGNATURE type="application/octet-stream" />
-    </item>
-  </channel>
-</rss>
-XML
-"$BIN/sign_update" --account "$ACCOUNT" "$OUT/www/appcast.xml"
-"$BIN/sign_update" --account "$ACCOUNT" --verify "$OUT/www/appcast.xml"
+echo "Test update. Nothing is new except the version number." > "$OUT/notes.md"
+"$ROOT/scripts/prepare-update.sh" --test "$OUT/www/HuelineUpdateTest-0.0.2.zip" "$OUT/notes.md" "$FEED" "$OUT/www"
 
 cat > "$OUT/www/index.html" <<HTML
 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>$NAME</title>

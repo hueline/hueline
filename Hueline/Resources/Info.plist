@@ -40,10 +40,12 @@
 	<false/>
 	<key>SUEnableSystemProfiling</key>
 	<false/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
 	<key>SURequireSignedFeed</key>
 	<true/>
 	<key>SUSignedFeedFailureExpirationInterval</key>
-	<integer>0</integer>
+	<integer>1728000</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
 </dict>

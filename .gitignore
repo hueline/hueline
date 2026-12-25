@@ -19,6 +19,9 @@ DerivedData/
 # The maintainer's Team ID (see Signing.local.xcconfig.example)
 Signing.local.xcconfig
 
+# The update feed; its own repository (hueline/hueline.github.io)
+feed/
+
 # The maintainer's own notes
 notes/
 CLAUDE.local.md

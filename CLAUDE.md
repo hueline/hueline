@@ -24,7 +24,7 @@ Hueline is a free, open-source (GPL-3.0) macOS menu bar theme app: it places a c
 - Bundle ID: `io.github.hueline.Hueline`.
 - License: GPL-3.0. Code taken from other projects must be license-compatible and credited (file header + commit message).
 - **Privacy**: no account, no Screen Recording or Accessibility permission, no data collection, no network connections except update checks the user allows. Settings are stored only on this Mac (`UserDefaults`). The settings window says "Hueline never connects to the internet." in a build without a feed address, and "Hueline only goes online to check for updates, and only if you allow it." in a build with one. The README describes the published version and uses the second sentence.
-- **Updates**: Sparkle. Automatic checks are **off** by default and never open a window or send a notification. The signed feed (appcast) goes on GitHub Pages, the zips on GitHub Releases. A build without a feed address and a public key in `Info.plist` cannot check for updates and shows no update controls. "View Releases" stays and only opens the Releases page in the browser. The private signing key never goes into the repository.
+- **Updates**: Sparkle. Automatic checks are **off** by default and never open a window or send a notification. The signed feed (appcast) is `https://hueline.github.io/appcast.xml` (GitHub Pages, repository `hueline/hueline.github.io`), the zips are on GitHub Releases. This address is built into every published app and must never change. Only `scripts/build-release.sh` adds the address and the public key, and only to signed builds; they never go into `Info.plist` in the repository. Hueline accepts only a signed feed that names its bundle ID. A build without a feed address and a public key in `Info.plist` cannot check for updates and shows no update controls. "View Releases" stays and only opens the Releases page in the browser. The private signing key never goes into the repository. Publish the zip first, then the feed, each only with the maintainer's approval.
 - **Low Power Mode and Reduce Motion**: Hueline stays on and keeps the theme and its readability; themes change at once, without the cross-fade.
 - **Contributions**: feedback through the issue forms; no outside code or pull requests for now, and no contributor license agreement.
 - **App Sandbox**: not used.
@@ -82,7 +82,9 @@ docs/images/                Pictures for the README
 docs/releasing.md           Building the zip to publish, setting up signing, testing an update
 scripts/run.sh              Generate + build + launch
 scripts/build-release.sh    The zip to publish: signed, notarized, checked; --local builds without an
-                            Apple account
+                            Apple account. The only script that adds the feed address and public key
+scripts/prepare-update.sh   The signed update feed for a finished zip; publishes nothing. Also checks
+                            that everyone can download the published zip
 scripts/build-update-test.sh  Builds the update test: two versions and a signed feed (test key)
 scripts/serve-update-test.py  Serves the update test on this Mac and prints every request
 scripts/check-themes.sh     Theme check: decoding, contrast (>= 4.5:1) at every slider
@@ -163,6 +165,12 @@ scripts/build-release.sh --local
 
 # The zip to publish: signed, uploaded to Apple for notarization, checked
 scripts/build-release.sh
+
+# The same app without the upload, only for this Mac
+scripts/build-release.sh --signed
+
+# The signed update feed for a finished zip (publishes nothing, see docs/releasing.md)
+scripts/prepare-update.sh build/release/Hueline-<version>.zip <notes.md>
 
 # Check the built-in themes (run after adding or changing a theme)
 scripts/check-themes.sh

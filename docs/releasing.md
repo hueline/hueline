@@ -18,16 +18,35 @@ and the app has the ticket attached and Gatekeeper accepts it as notarized.
 
 Publish only this zip. To check it again, unpack it and run `scripts/build-release.sh --check-release <path to the app>`. An app that was moved with Finder can fail the signature check, because Finder adds its own information to the app's folder; Gatekeeper does not mind.
 
+The script also adds the update feed's address and the public key, and refuses to build if the matching private key is not in the keychain. No other build has them: Debug and `--local` builds show no update controls and never go online. If you publish your own version of Hueline, use your own address and key; both are at the top of the script.
+
+`scripts/build-release.sh --signed` builds the same app into `build/signed/`, but does not upload it to Apple. It is only for trying it on your own Mac.
+
 Without an Apple account, `scripts/build-release.sh --local` builds an ad-hoc signed app for your own Mac. Its Hardened Runtime is off, because with an ad-hoc signature macOS would refuse to load Sparkle.
 
 ## The lowest macOS version
 
-Hueline needs **macOS 15** or later. The app itself gets this from `project.yml`; two other places are written by hand for every release:
+Hueline needs **macOS 15** or later. The app gets this from `project.yml`, and `scripts/prepare-update.sh` copies it from the app into the update feed, so that Sparkle does not offer the update to a Mac with an older macOS. One place is written by hand for every release, the release notes: "Requires macOS 15 or later."
 
-- **Release notes:** "Requires macOS 15 or later."
-- **Update feed (appcast):** `<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>` in every entry. With it, Sparkle does not offer the update to a Mac with an older macOS. `scripts/build-update-test.sh` writes the same line into the test feed.
+If the lowest version ever changes, change `project.yml`, the README, `CLAUDE.md` and this section together. The feed has only one entry, the newest version, so Macs that stay on the old macOS then get no more updates, unless the last version for them is kept as a second entry.
 
-If the lowest version ever changes, change `project.yml`, that script, the README, `CLAUDE.md` and this section together.
+## Publish an update
+
+Hueline reads its updates from `https://hueline.github.io/appcast.xml`, a signed list in the repository `hueline/hueline.github.io`. The zips are on GitHub Releases. Beta versions use the same list as all others, so everyone gets every new version.
+
+**The order matters.** If the list came first, Hueline would offer an update that nobody can download.
+
+1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`. Sparkle compares only the second one, the build number; it must be a whole number and higher than in every version before.
+2. Build the zip with `scripts/build-release.sh`.
+3. Write the release notes into a Markdown file and run `scripts/prepare-update.sh build/release/Hueline-<version>.zip <notes.md>`. It checks the zip again, compares the build number with the published list, signs the zip and writes the signed list to `build/update/appcast.xml`. macOS asks for the login password, because the script uses the update signing key. It publishes nothing.
+4. Create the GitHub release with the tag `v<version>` and upload exactly this zip. Never replace a published zip: its signature is in the list.
+5. Run `scripts/prepare-update.sh --check-download`. It downloads the zip without a GitHub account and compares it with the signature. Go on only if it passes.
+6. Copy `build/update/appcast.xml` into `hueline/hueline.github.io`, commit and push. Never edit the file by hand: any change breaks the signature, and Hueline rejects the list.
+7. Wait until the new list is online; GitHub Pages can take about ten minutes. Then try "Check for Updates…" in the previous version.
+
+`scripts/prepare-update.sh --empty` makes a signed list without any version. With it, Hueline says "You're up to date!"; without any list it would show an error.
+
+The address is part of every published app and must never change. The name of the GitHub organization is part of it.
 
 ## From a development build to the published version
 
@@ -49,7 +68,7 @@ Tries a whole update, from download to restart, on one Mac: an app called "Hueli
 
 1. Build Hueline once, so that the signing tools are there.
 2. Create a test key: `build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account hueline-test`
-3. `scripts/build-update-test.sh` builds version 0.0.1, version 0.0.2 and the signed feed into `build/sparkle-test/`. Both apps are ad-hoc signed and go through `scripts/build-release.sh --check`.
+3. `scripts/build-update-test.sh` builds version 0.0.1, version 0.0.2 and, with `scripts/prepare-update.sh`, the signed feed into `build/sparkle-test/`. Both apps are ad-hoc signed and go through `scripts/build-release.sh --check`.
 4. `scripts/serve-update-test.py` serves them at `http://localhost:8017` and prints every request with its headers. Leave it running.
 5. Open that address in the browser, download 0.0.1, move it to `/Applications` and open it.
 6. Settings → "Check for Updates…" → install. The app must reopen as 0.0.2 with the same theme and Intensity.

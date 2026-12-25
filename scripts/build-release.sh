@@ -9,14 +9,20 @@
 #   - the signature is valid, from a Developer ID and from the same team
 #   - the Hardened Runtime is on and the signature has a secure timestamp
 #   - no binary contains a /Users/ path (it would show the builder's name)
-# and the app has Apple's notarization ticket attached and passes Gatekeeper.
+# and the app has the update feed's address and public key, Apple's notarization
+# ticket attached and passes Gatekeeper.
 #
-# Needs a Developer ID Application certificate in the keychain and the Team ID
-# in Signing.local.xcconfig (see docs/releasing.md).
+# Needs a Developer ID Application certificate and the update signing key in the
+# keychain and the Team ID in Signing.local.xcconfig (see docs/releasing.md).
+#
+# Only this script adds the feed's address and public key, and only to a signed
+# build. All other builds cannot check for updates and never go online.
 #
 # Usage: scripts/build-release.sh                  the zip to publish
 #        scripts/build-release.sh --continue       go on waiting for Apple after
 #                                                  an upload, without a new one
+#        scripts/build-release.sh --signed         the same app, but not uploaded to
+#                                                  Apple; to try it on this Mac
 #        scripts/build-release.sh --local          only build, no Apple account
 #                                                  needed; do not publish it
 #        scripts/build-release.sh --check <app>    check an app built locally
@@ -28,12 +34,19 @@ ARCHITECTURES="arm64 x86_64"
 SIGNING="$ROOT/Signing.local.xcconfig"
 OUT="$ROOT/build/release"
 ARCHIVE="$OUT/Hueline.xcarchive"
+# Built into every published app. The address must never change: installed
+# versions keep asking there. The public key belongs to the private key in the
+# maintainer's keychain (account "hueline"). A fork needs its own of both.
+FEED_URL="https://hueline.github.io/appcast.xml"
+PUBLIC_KEY="DeWl+PNGvDkh7DtK8tqU0fBnlr6Nd5AUxUv+Of+Ieo4="
+KEY_ACCOUNT="hueline"
+KEY_TOOL="$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys"
 # How long to wait for Apple, in minutes.
 NOTARIZATION_LIMIT=60
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-usage() { fail "Usage: $0 [--continue | --local | --check <app> | --check-release <app>]"; }
+usage() { fail "Usage: $0 [--continue | --signed | --local | --check <app> | --check-release <app>]"; }
 
 # Prints every binary in the app, separated by zero bytes.
 binaries() {
@@ -135,9 +148,30 @@ check_notarized() {
   echo "    Gatekeeper: accepted, notarized"
 }
 
+# Prints one value of the app's Info.plist, nothing if it is not there.
+info() { plutil -extract "$2" raw "$1/Contents/Info.plist" 2>/dev/null || true; }
+
+# The updater's settings in a published app.
+check_feed() {
+  [ "$(info "$1" SUFeedURL)" = "$FEED_URL" ] || fail "The app does not have the update feed's address"
+  [ -n "$PUBLIC_KEY" ] && [ "$(info "$1" SUPublicEDKey)" = "$PUBLIC_KEY" ] \
+    || fail "The app does not have the public key for updates"
+  [ "$(info "$1" SURequireSignedFeed)" = true ] && [ "$(info "$1" SURequireFeedBundleIdentifier)" = true ] \
+    && [ "$(info "$1" SUVerifyUpdateBeforeExtraction)" = true ] || fail "The app would accept an unsigned feed or update"
+  [ "$(info "$1" SUEnableAutomaticChecks)" = false ] || fail "Automatic update checks are not off by default"
+  echo "    Updates: $FEED_URL, signed feed, automatic checks off"
+}
+
+# Everybody else's builds must not ask the maintainer's feed for updates.
+check_no_feed() {
+  [ -z "$(info "$1" SUFeedURL)$(info "$1" SUPublicEDKey)" ] || fail "A local build must not have an update feed"
+  echo "    Updates: none, the app never goes online"
+}
+
 check_release() {
   check "$1"
   check_developer_id "$1"
+  check_feed "$1"
   check_notarized "$1"
 }
 
@@ -165,6 +199,7 @@ build_local() {
   echo "==> Building (Release, $ARCHITECTURES), without an Apple account"
   build build
   check "$ROOT/build/Build/Products/Release/Hueline.app"
+  check_no_feed "$ROOT/build/Build/Products/Release/Hueline.app"
   echo "==> Ready for this Mac, not for publishing: $ROOT/build/Build/Products/Release/Hueline.app"
 }
 
@@ -224,7 +259,22 @@ wait_for_notarization() {
   done
 }
 
-build_release() {
+# Without the private key nobody could ever publish an update for the app. This
+# also keeps a fork from shipping an app that asks the maintainer's feed.
+check_update_key() {
+  local key
+  if [ ! -x "$KEY_TOOL" ]; then
+    xcodebuild -resolvePackageDependencies -project "$ROOT/Hueline.xcodeproj" -scheme Hueline \
+      -derivedDataPath "$ROOT/build" -packageCachePath "$ROOT/build/PackageCache" -quiet
+  fi
+  # -p prints the public key only.
+  key="$("$KEY_TOOL" --account "$KEY_ACCOUNT" -p 2>/dev/null)" || key=""
+  [ -n "$PUBLIC_KEY" ] && [ "$key" = "$PUBLIC_KEY" ] \
+    || fail "The update signing key in the keychain does not belong to this script's public key, see docs/releasing.md"
+}
+
+# Leaves the signed and checked app in $OUT/signed.
+build_signed() {
   read_team
   # The certificate's hash, not its name: the name is the same after a renewal.
   # security lists them in no useful order, so more than one is an error.
@@ -234,11 +284,16 @@ build_release() {
     || fail "No valid Developer ID Application certificate of this team in the keychain"
   [ "${#IDENTITY}" -eq 40 ] || fail "More than one Developer ID Application certificate in the keychain, see docs/releasing.md"
   generate
+  check_update_key
   rm -rf "$OUT"
   mkdir -p "$OUT"
+  cp "$ROOT/Hueline/Resources/Info.plist" "$OUT/Info.plist"
+  plutil -insert SUFeedURL -string "$FEED_URL" "$OUT/Info.plist"
+  plutil -insert SUPublicEDKey -string "$PUBLIC_KEY" "$OUT/Info.plist"
 
   echo "==> Building and signing (Release, $ARCHITECTURES)"
   build -archivePath "$ARCHIVE" -xcconfig "$SIGNING" \
+    INFOPLIST_FILE="$OUT/Info.plist" \
     CODE_SIGN_IDENTITY="Developer ID Application" \
     ENABLE_HARDENED_RUNTIME=YES \
     OTHER_CODE_SIGN_FLAGS=--timestamp \
@@ -247,6 +302,11 @@ build_release() {
   export_archive export "$OUT/signed"
   check "$OUT/signed/Hueline.app"
   check_developer_id "$OUT/signed/Hueline.app"
+  check_feed "$OUT/signed/Hueline.app"
+}
+
+build_release() {
+  build_signed
   rm -rf "$OUT/signed"
 
   echo "==> Uploading to Apple for notarization"
@@ -274,6 +334,7 @@ finish_release() {
 
   echo "==> Ready to publish: $zip"
   echo "    SHA-256: $(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
+  echo "    Next: scripts/prepare-update.sh, see docs/releasing.md"
 }
 
 case "${1:-}" in
@@ -283,6 +344,14 @@ case "${1:-}" in
     grep -q "EXPORT SUCCEEDED" "$OUT/upload.log" 2>/dev/null || fail "Nothing was uploaded yet"
     read_team
     finish_release
+    ;;
+  --signed)
+    [ $# -eq 1 ] || usage
+    # Its own folder, so that a finished zip in build/release stays.
+    OUT="$ROOT/build/signed"
+    ARCHIVE="$OUT/Hueline.xcarchive"
+    build_signed
+    echo "==> Ready for this Mac, not for publishing: $OUT/signed/Hueline.app"
     ;;
   --local)
     [ $# -eq 1 ] || usage
