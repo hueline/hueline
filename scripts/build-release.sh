@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the zip to publish: Hueline (Release) for Apple silicon and Intel,
-# signed with a Developer ID and notarized by Apple, in ./build/release.
+# signed with a Developer ID and notarized by Apple, in ./build/release/<version>.
 # The app is uploaded to Apple for notarization. Nothing is published.
 #
 # Stops with an error unless, for the app and everything inside it,
@@ -19,8 +19,11 @@
 # build. All other builds cannot check for updates and never go online.
 #
 # Usage: scripts/build-release.sh                  the zip to publish
-#        scripts/build-release.sh --continue       go on waiting for Apple after
-#                                                  an upload, without a new one
+#        scripts/build-release.sh --continue [version]  go on waiting for Apple
+#                                                  after an upload, without a new one
+#        scripts/build-release.sh --trial <version> <build number>  the same code
+#                                                  with another version, to try an
+#                                                  update; never publish it
 #        scripts/build-release.sh --signed         the same app, but not uploaded to
 #                                                  Apple; to try it on this Mac
 #        scripts/build-release.sh --local          only build, no Apple account
@@ -32,8 +35,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ARCHITECTURES="arm64 x86_64"
 SIGNING="$ROOT/Signing.local.xcconfig"
-OUT="$ROOT/build/release"
-ARCHIVE="$OUT/Hueline.xcarchive"
+# The folder of one version, see use_version. --signed has its own.
+OUT=""
+ARCHIVE=""
+# Build settings that replace the version in project.yml, for --trial.
+VERSION_SETTINGS=()
 # Built into every published app. The address must never change: installed
 # versions keep asking there. The public key belongs to the private key in the
 # maintainer's keychain (account "hueline"). A fork needs its own of both.
@@ -46,7 +52,15 @@ NOTARIZATION_LIMIT=60
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-usage() { fail "Usage: $0 [--continue | --signed | --local | --check <app> | --check-release <app>]"; }
+usage() { fail "Usage: $0 [--continue [version] | --trial <version> <build number> | --signed | --local | --check <app> | --check-release <app>]"; }
+
+# Every version has its own folder, so that no build deletes another version.
+use_version() {
+  local version="${1:-$(sed -n -E 's/^ *MARKETING_VERSION: "([^"]+)"$/\1/p' "$ROOT/project.yml")}"
+  [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "Not a version: $version"
+  OUT="$ROOT/build/release/$version"
+  ARCHIVE="$OUT/Hueline.xcarchive"
+}
 
 # Prints every binary in the app, separated by zero bytes.
 binaries() {
@@ -254,7 +268,7 @@ wait_for_notarization() {
     last="$reason"
     minute=$((minute + 1))
     [ "$minute" -le "$NOTARIZATION_LIMIT" ] \
-      || fail "No approval from Apple yet. Go on waiting with: $0 --continue"
+      || fail "No approval from Apple yet. Go on waiting with: $0 --continue ${OUT##*/}"
     sleep 60
   done
 }
@@ -294,6 +308,7 @@ build_signed() {
   echo "==> Building and signing (Release, $ARCHITECTURES)"
   build -archivePath "$ARCHIVE" -xcconfig "$SIGNING" \
     INFOPLIST_FILE="$OUT/Info.plist" \
+    ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} \
     CODE_SIGN_IDENTITY="Developer ID Application" \
     ENABLE_HARDENED_RUNTIME=YES \
     OTHER_CODE_SIGN_FLAGS=--timestamp \
@@ -306,7 +321,12 @@ build_signed() {
 }
 
 build_release() {
+  # A finished zip may already be published, and Apple's approval belongs to it.
+  [ -z "$(find "$OUT" -maxdepth 1 -name 'Hueline-*.zip' 2>/dev/null)" ] \
+    || fail "There is already a finished zip in $OUT. Move it away to build this version again."
   build_signed
+  [ "$(info "$OUT/signed/Hueline.app" CFBundleShortVersionString)" = "${OUT##*/}" ] \
+    || fail "The app does not have the version ${OUT##*/}"
   rm -rf "$OUT/signed"
 
   echo "==> Uploading to Apple for notarization"
@@ -338,9 +358,20 @@ finish_release() {
 }
 
 case "${1:-}" in
-  "") build_release ;;
+  "")
+    use_version
+    build_release
+    ;;
+  --trial)
+    [ $# -eq 3 ] && [[ "$3" =~ ^[1-9][0-9]*$ ]] || usage
+    use_version "$2"
+    VERSION_SETTINGS=(MARKETING_VERSION="$2" CURRENT_PROJECT_VERSION="$3")
+    build_release
+    echo "    Only for trying an update. Never publish it."
+    ;;
   --continue)
-    [ $# -eq 1 ] || usage
+    [ $# -le 2 ] || usage
+    use_version "${2:-}"
     grep -q "EXPORT SUCCEEDED" "$OUT/upload.log" 2>/dev/null || fail "Nothing was uploaded yet"
     read_team
     finish_release

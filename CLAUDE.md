@@ -170,7 +170,7 @@ scripts/build-release.sh
 scripts/build-release.sh --signed
 
 # The signed update feed for a finished zip (publishes nothing, see docs/releasing.md)
-scripts/prepare-update.sh build/release/Hueline-<version>.zip <notes.md>
+scripts/prepare-update.sh build/release/<version>/Hueline-<version>.zip <notes.md>
 
 # Check the built-in themes (run after adding or changing a theme)
 scripts/check-themes.sh

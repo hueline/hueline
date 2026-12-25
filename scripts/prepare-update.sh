@@ -13,6 +13,9 @@
 #        scripts/prepare-update.sh --check-download  after the zip is published:
 #                                     can everyone download exactly this zip?
 #        scripts/prepare-update.sh --empty   a signed feed without any version
+#        scripts/prepare-update.sh --trial <zip> <release notes.md>  the same for a
+#                                     server on this Mac, in ./build/update-trial;
+#                                     never publish it
 #        scripts/prepare-update.sh --test <zip> <notes.md> <address> <folder>
 #                                     only for scripts/build-update-test.sh
 set -euo pipefail
@@ -24,12 +27,15 @@ ACCOUNT="hueline"
 FEED_URL="https://hueline.github.io/appcast.xml"
 DOWNLOADS="https://github.com/hueline/hueline/releases/download"
 BUNDLE_ID="io.github.hueline.Hueline"
+# release, trial (real app and key, local address) or test (test app and key)
+MODE="release"
+LOCAL="http://localhost:8017"
 WORK=""
 trap '[ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-usage() { fail "Usage: $0 <zip> <release notes.md> | --check-download | --empty"; }
+usage() { fail "Usage: $0 <zip> <release notes.md> | --trial <zip> <release notes.md> | --check-download | --empty"; }
 
 # A value of a feed, by XPath; nothing if it is not there.
 value() { xmllint --nonet --xpath "string($2)" "$1" 2>/dev/null || true; }
@@ -61,10 +67,10 @@ published_build() {
   echo "${build:-0}"
 }
 
-# $1: zip, $2: release notes, $3: address of the folder the zip will be in, or
-# "" for GitHub Releases
+# $1: zip, $2: release notes, $3: address of the folder the zip will be in; for
+# a release it comes from the version
 prepare() {
-  local zip="$1" notes="$2" address="$3" app plist name version build system id signature published entry
+  local zip="$1" notes="$2" address="${3:-}" app plist name version build system id signature published entry
   [ -f "$zip" ] || fail "No zip at $zip"
   [ -s "$notes" ] || fail "No release notes at $notes"
   ! grep -q ']]>' "$notes" || fail "The release notes must not contain ]]>"
@@ -74,7 +80,7 @@ prepare() {
   ditto -x -k "$zip" "$WORK/app"
   app="$(find "$WORK/app" -maxdepth 1 -name '*.app')"
   [ -d "$app" ] || fail "The zip must contain exactly one app"
-  if [ -n "$address" ]; then
+  if [ "$MODE" = test ]; then
     "$ROOT/scripts/build-release.sh" --check "$app"
   else
     "$ROOT/scripts/build-release.sh" --check-release "$app"
@@ -90,11 +96,13 @@ prepare() {
   [ "$(plutil -extract SUPublicEDKey raw "$plist")" = "$("$BIN/generate_keys" --account "$ACCOUNT" -p)" ] \
     || fail "The app's public key does not belong to the key in the keychain"
 
-  if [ -n "$address" ]; then
+  if [ "$MODE" = test ]; then
     [ "$id" != "$BUNDLE_ID" ] || fail "--test is not for the real app"
   else
     [ "$id" = "$BUNDLE_ID" ] || fail "Unexpected bundle ID $id"
     [ "$(basename "$zip")" = "Hueline-$version.zip" ] || fail "The zip must be called Hueline-$version.zip"
+  fi
+  if [ "$MODE" = release ]; then
     # Sparkle compares build numbers, not versions.
     published="$(published_build)"
     [ "$build" -gt "$published" ] || fail "Build number $build is not higher than the published $published"
@@ -145,9 +153,19 @@ WORK="$(mktemp -d "$ROOT/build/prepare-update.XXXXXX")"
 case "${1:-}" in
   --test)
     [ $# -eq 5 ] || usage
+    MODE="test"
     ACCOUNT="hueline-test"
     OUT="$5"
     prepare "$2" "$3" "$4"
+    ;;
+  --trial)
+    [ $# -eq 3 ] || usage
+    MODE="trial"
+    OUT="$ROOT/build/update-trial"
+    mkdir -p "$OUT"
+    prepare "$2" "$3" "$LOCAL"
+    cp "$2" "$OUT/"
+    echo "    Only for a server on this Mac. Never publish it."
     ;;
   --empty)
     [ $# -eq 1 ] || usage
@@ -163,6 +181,6 @@ case "${1:-}" in
   *)
     [ $# -eq 2 ] || usage
     mkdir -p "$OUT"
-    prepare "$1" "$2" ""
+    prepare "$1" "$2"
     ;;
 esac

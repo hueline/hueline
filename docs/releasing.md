@@ -2,7 +2,7 @@
 
 ## Build the zip to publish
 
-Run `scripts/build-release.sh`. It builds Hueline for Apple silicon and Intel, signs it with the Developer ID, uploads it to Apple for notarization, attaches Apple's ticket and makes `build/release/Hueline-<version>.zip`. It prints the zip's SHA-256 for the release notes. It publishes nothing.
+Run `scripts/build-release.sh`. It builds Hueline for Apple silicon and Intel, signs it with the Developer ID, uploads it to Apple for notarization, attaches Apple's ticket and makes `build/release/<version>/Hueline-<version>.zip`. It takes the version from `project.yml` and never replaces a finished zip. It prints the zip's SHA-256 for the release notes. It publishes nothing.
 
 Keep the Mac unlocked while the script waits for Apple: Xcode cannot read its Apple account while the Mac is locked. The script gives up after an hour. `scripts/build-release.sh --continue` goes on waiting for the same upload; running the script without it would build and upload Hueline again.
 
@@ -38,7 +38,7 @@ Hueline reads its updates from `https://hueline.github.io/appcast.xml`, a signed
 
 1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`. Sparkle compares only the second one, the build number; it must be a whole number and higher than in every version before.
 2. Build the zip with `scripts/build-release.sh`.
-3. Write the release notes into a Markdown file and run `scripts/prepare-update.sh build/release/Hueline-<version>.zip <notes.md>`. It checks the zip again, compares the build number with the published list, signs the zip and writes the signed list to `build/update/appcast.xml`. macOS asks for the login password, because the script uses the update signing key. It publishes nothing.
+3. Write the release notes into a Markdown file and run `scripts/prepare-update.sh build/release/<version>/Hueline-<version>.zip <notes.md>`. It checks the zip again, compares the build number with the published list, signs the zip and writes the signed list to `build/update/appcast.xml`. macOS asks for the login password, because the script uses the update signing key. It publishes nothing.
 4. Create the GitHub release with the tag `v<version>` and upload exactly this zip. Never replace a published zip: its signature is in the list.
 5. Run `scripts/prepare-update.sh --check-download`. It downloads the zip without a GitHub account and compares it with the signature. Go on only if it passes.
 6. Copy `build/update/appcast.xml` into `hueline/hueline.github.io`, commit and push. Never edit the file by hand: any change breaks the signature, and Hueline rejects the list.
@@ -73,3 +73,14 @@ Tries a whole update, from download to restart, on one Mac: an app called "Hueli
 5. Open that address in the browser, download 0.0.1, move it to `/Applications` and open it.
 6. Settings → "Check for Updates…" → install. The app must reopen as 0.0.2 with the same theme and Intensity.
 7. Clean up: quit the test app and move it to the Trash, stop the server with Ctrl-C, delete `build/sparkle-test/`, and delete the test key in Keychain Access (search for "hueline-test", and delete nothing else).
+
+## With the published app
+
+The test above uses an ad-hoc signed app. This one updates the finished, notarized version, with the real update signing key, to a trial version that is never published. It replaces the Hueline in `/Applications` and uses its settings.
+
+1. `scripts/build-release.sh --trial <version> <build number>` builds the same code with higher numbers and uploads it to Apple. Never use these two numbers for a published version.
+2. `scripts/prepare-update.sh --trial build/release/<version>/Hueline-<version>.zip <notes.md>` puts the zip and a signed feed for this Mac into `build/update-trial/`.
+3. Serve it: `scripts/serve-update-test.py build/update-trial`
+4. Send Hueline there for the time of the test: `defaults write io.github.hueline.Hueline SUFeedURL http://localhost:8017/appcast.xml`
+5. Settings → "Check for Updates…" → install.
+6. Clean up: stop the server, remove the address with `defaults delete io.github.hueline.Hueline SUFeedURL`, install the finished version again, and delete the trial version, its zip and `build/update-trial/`.
