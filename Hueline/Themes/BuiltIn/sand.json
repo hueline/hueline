@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "sand",
+  "name": "Sand",
+  "category": "minimal",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#473320", "position": 0 },
+        { "color": "#503C1F", "position": 0.5 },
+        { "color": "#473323", "position": 1 }
+      ]
+    },
+    "opacity": 0.74
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#D7BF95", "position": 0 },
+        { "color": "#D3B97B", "position": 0.5 },
+        { "color": "#D6BEA0", "position": 1 }
+      ]
+    },
+    "opacity": 0.65
+  }
+}

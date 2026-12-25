@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "classic-aqua",
+  "name": "Classic Aqua",
+  "category": "retro",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#27548D", "position": 0 },
+        { "color": "#1D4A87", "position": 0.5 },
+        { "color": "#163C72", "position": 1 }
+      ]
+    },
+    "opacity": 0.82
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#B9DBF9", "position": 0 },
+        { "color": "#9AC6F5", "position": 0.5 },
+        { "color": "#8CB8F2", "position": 1 }
+      ]
+    },
+    "opacity": 0.68
+  }
+}

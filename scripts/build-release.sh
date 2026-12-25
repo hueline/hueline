@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# Builds the zip to publish: Hueline (Release) for Apple silicon and Intel,
+# signed with a Developer ID and notarized by Apple, in ./build/release.
+# The app is uploaded to Apple for notarization. Nothing is published.
+#
+# Stops with an error unless, for the app and everything inside it,
+#   - both processor types are included
+#   - the entitlement list is empty
+#   - the signature is valid, from a Developer ID and from the same team
+#   - the Hardened Runtime is on and the signature has a secure timestamp
+#   - no binary contains a /Users/ path (it would show the builder's name)
+# and the app has Apple's notarization ticket attached and passes Gatekeeper.
+#
+# Needs a Developer ID Application certificate in the keychain and the Team ID
+# in Signing.local.xcconfig (see docs/releasing.md).
+#
+# Usage: scripts/build-release.sh                  the zip to publish
+#        scripts/build-release.sh --continue       go on waiting for Apple after
+#                                                  an upload, without a new one
+#        scripts/build-release.sh --local          only build, no Apple account
+#                                                  needed; do not publish it
+#        scripts/build-release.sh --check <app>    check an app built locally
+#        scripts/build-release.sh --check-release <app>  check a published app
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ARCHITECTURES="arm64 x86_64"
+SIGNING="$ROOT/Signing.local.xcconfig"
+OUT="$ROOT/build/release"
+ARCHIVE="$OUT/Hueline.xcarchive"
+# How long to wait for Apple, in minutes.
+NOTARIZATION_LIMIT=60
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+usage() { fail "Usage: $0 [--continue | --local | --check <app> | --check-release <app>]"; }
+
+# Prints every binary in the app, separated by zero bytes.
+binaries() {
+  local file
+  find "$1" -type f -print0 | while IFS= read -r -d '' file; do
+    if lipo -archs "$file" >/dev/null 2>&1; then printf '%s\0' "$file"; fi
+  done
+}
+
+# Prints the entitlements of one binary for one processor type.
+entitlements() {
+  codesign --display --entitlements - --xml --architecture "$2" "$1" 2>/dev/null
+}
+
+# What every build has to pass, with or without an Apple account.
+check() {
+  local app="$1" name binary file architecture list status count=0
+  [ -f "$app/Contents/Info.plist" ] || fail "No app at $app"
+  name="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+  binary="$app/Contents/MacOS/$name"
+  [ -f "$binary" ] || fail "No binary at $binary"
+  echo "==> Checking $app"
+
+  while IFS= read -r -d '' file; do
+    count=$((count + 1))
+    for architecture in $ARCHITECTURES; do
+      lipo "$file" -verify_arch "$architecture" || fail "${file#"$app/"} does not contain $architecture"
+    done
+    status=0
+    LC_ALL=C grep -a -q "/Users/" "$file" || status=$?
+    case "$status" in
+      0) fail "${file#"$app/"} contains a /Users/ path" ;;
+      1) ;;
+      *) fail "Cannot search ${file#"$app/"}" ;;
+    esac
+  done < <(binaries "$app")
+  # The app, and Sparkle with its helper tools.
+  [ "$count" -ge 2 ] || fail "Expected the app and Sparkle, found $count binaries"
+  echo "    Processor types: $ARCHITECTURES ($count binaries)"
+  echo "    /Users/ paths: none"
+
+  # Before the entitlements: codesign prints none for an unsigned app either.
+  codesign --verify --deep --strict --all-architectures "$app" || fail "The signature is not valid"
+  echo "    Signature: valid"
+
+  for architecture in $ARCHITECTURES; do
+    list="$(entitlements "$app" "$architecture")" || fail "Cannot read the entitlements ($architecture)"
+    case "$list" in
+      *"<key>"*) fail "The entitlement list is not empty ($architecture): $list" ;;
+    esac
+  done
+  echo "    Entitlements: none"
+}
+
+# The team in Signing.local.xcconfig. Messages never show it.
+read_team() {
+  [ -f "$SIGNING" ] || fail "No Signing.local.xcconfig, see docs/releasing.md. To build without an Apple account: $0 --local"
+  TEAM="$(sed -n -E 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]{10})[[:space:]]*$/\1/p' "$SIGNING")"
+  [ "${#TEAM}" -eq 10 ] && [ "$TEAM" != "YOURTEAMID" ] || fail "Signing.local.xcconfig contains no valid Team ID"
+}
+
+# What Apple asks for, checked for every binary and processor type.
+check_developer_id() {
+  local app="$1" file part architecture list details requirement
+  # Apple's own definition of a Developer ID Application signature, plus the team.
+  requirement="=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+  requirement="$requirement and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+  requirement="$requirement and certificate leaf[subject.OU] = \"$TEAM\""
+
+  while IFS= read -r -d '' file; do
+    part="${file#"$app/"}"
+    for architecture in $ARCHITECTURES; do
+      codesign --verify --strict --architecture "$architecture" -R "$requirement" "$file" 2>/dev/null \
+        || fail "$part ($architecture) has no valid Developer ID signature of this team"
+      details="$(codesign --display --verbose=4 --architecture "$architecture" "$file" 2>&1)" \
+        || fail "Cannot read the signature of $part ($architecture)"
+      grep -q -E '^CodeDirectory .*flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\)' <<<"$details" \
+        || fail "The Hardened Runtime is off in $part ($architecture)"
+      # A signature without a secure timestamp shows "Signed Time=" instead.
+      grep -q '^Timestamp=' <<<"$details" || fail "No secure timestamp in $part ($architecture)"
+      list="$(entitlements "$file" "$architecture")" || fail "Cannot read the entitlements of $part ($architecture)"
+      case "$list" in
+        *"<key>"*) fail "The entitlement list of $part ($architecture) is not empty" ;;
+      esac
+    done
+  done < <(binaries "$app")
+  echo "    Developer ID, same team: every binary"
+  echo "    Hardened Runtime and secure timestamp: every binary"
+  echo "    Entitlements of the helper tools: none"
+}
+
+check_notarized() {
+  local app="$1" assessment
+  xcrun stapler validate -q "$app" || fail "No valid notarization ticket attached"
+  echo "    Notarization ticket: attached"
+  # The answer contains the name in the certificate; it is not printed.
+  assessment="$(spctl --assess --type execute --verbose=2 "$app" 2>&1)" || fail "Gatekeeper rejects the app"
+  grep -q '^source=Notarized Developer ID$' <<<"$assessment" || fail "Gatekeeper does not see a notarized app"
+  echo "    Gatekeeper: accepted, notarized"
+}
+
+check_release() {
+  check "$1"
+  check_developer_id "$1"
+  check_notarized "$1"
+}
+
+generate() {
+  cd "$ROOT"
+  echo "==> Generating Xcode project"
+  xcodegen generate --quiet
+}
+
+# "generic" builds for every processor type, not only for this Mac's.
+build() {
+  xcodebuild \
+    -project "$ROOT/Hueline.xcodeproj" \
+    -scheme Hueline \
+    -configuration Release \
+    -destination "generic/platform=macOS" \
+    -derivedDataPath "$ROOT/build" \
+    -packageCachePath "$ROOT/build/PackageCache" \
+    -quiet \
+    "$@"
+}
+
+build_local() {
+  generate
+  echo "==> Building (Release, $ARCHITECTURES), without an Apple account"
+  build build
+  check "$ROOT/build/Build/Products/Release/Hueline.app"
+  echo "==> Ready for this Mac, not for publishing: $ROOT/build/Build/Products/Release/Hueline.app"
+}
+
+# Signs Sparkle's helper tools, Sparkle and the app in the archive, from the
+# inside out, in the order Sparkle documents. Xcode signs them again when it
+# exports, but keeps their entitlements: Sparkle's Autoupdate comes with an
+# application identifier that belongs to Sparkle and needs to go.
+sign_archive() {
+  local app="$ARCHIVE/Products/Applications/Hueline.app" part
+  local sparkle="$app/Contents/Frameworks/Sparkle.framework"
+  for part in \
+    "$sparkle/Versions/B/XPCServices/Installer.xpc" \
+    "$sparkle/Versions/B/XPCServices/Downloader.xpc" \
+    "$sparkle/Versions/B/Autoupdate" \
+    "$sparkle/Versions/B/Updater.app" \
+    "$sparkle" \
+    "$app"; do
+    codesign --force --sign "$IDENTITY" --options runtime --timestamp "$part" 2>> "$OUT/sign.log" \
+      || fail "Could not sign ${part##*/}, see $OUT/sign.log"
+  done
+}
+
+# Exports the app with Xcode's Developer ID workflow. "manual" keeps Xcode from
+# creating certificates or changing anything in the Apple account.
+# $1: "export" (into a folder) or "upload" (to Apple), $2: folder
+export_archive() {
+  local options="$OUT/export-$1.plist"
+  plutil -create xml1 "$options"
+  plutil -insert method -string developer-id "$options"
+  plutil -insert destination -string "$1" "$options"
+  plutil -insert signingStyle -string manual "$options"
+  plutil -insert signingCertificate -string "Developer ID Application" "$options"
+  xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$options" \
+    -exportPath "$2" > "$OUT/$1.log" 2>&1 || fail "Xcode could not $1 the app, see $OUT/$1.log"
+}
+
+# Asks once a minute for the notarized app. Says why it is still waiting, each
+# time the reason changes. Xcode cannot read its Apple account while the Mac is
+# locked, so that is no reason to stop.
+wait_for_notarization() {
+  local minute=0 reason last=""
+  echo "==> Waiting for Apple (usually a few minutes; keep the Mac unlocked)"
+  rm -rf "$OUT/notarized"
+  until xcodebuild -exportNotarizedApp -archivePath "$ARCHIVE" -exportPath "$OUT/notarized" \
+    > "$OUT/notarized.log" 2>&1; do
+    reason="$(sed -n -E 's/^error: ([^(]*).*/\1/p' "$OUT/notarized.log" | head -n 1)"
+    case "$reason" in
+      "No Accounts"*) reason="Xcode cannot read its Apple account. Is the Mac locked?" ;;
+      "") reason="unknown reason, see $OUT/notarized.log" ;;
+    esac
+    [ "$reason" = "$last" ] || echo "    Not yet: $reason"
+    last="$reason"
+    minute=$((minute + 1))
+    [ "$minute" -le "$NOTARIZATION_LIMIT" ] \
+      || fail "No approval from Apple yet. Go on waiting with: $0 --continue"
+    sleep 60
+  done
+}
+
+build_release() {
+  read_team
+  # The certificate's hash, not its name: the name is the same after a renewal.
+  # security lists them in no useful order, so more than one is an error.
+  IDENTITY="$(security find-identity -v -p codesigning \
+    | sed -n -E "s/^ *[0-9]+\) ([0-9A-F]{40}) \"Developer ID Application: .*\($TEAM\)\"$/\1/p" | sort -u)"
+  [ -n "$IDENTITY" ] \
+    || fail "No valid Developer ID Application certificate of this team in the keychain"
+  [ "${#IDENTITY}" -eq 40 ] || fail "More than one Developer ID Application certificate in the keychain, see docs/releasing.md"
+  generate
+  rm -rf "$OUT"
+  mkdir -p "$OUT"
+
+  echo "==> Building and signing (Release, $ARCHITECTURES)"
+  build -archivePath "$ARCHIVE" -xcconfig "$SIGNING" \
+    CODE_SIGN_IDENTITY="Developer ID Application" \
+    ENABLE_HARDENED_RUNTIME=YES \
+    OTHER_CODE_SIGN_FLAGS=--timestamp \
+    archive
+  sign_archive
+  export_archive export "$OUT/signed"
+  check "$OUT/signed/Hueline.app"
+  check_developer_id "$OUT/signed/Hueline.app"
+  rm -rf "$OUT/signed"
+
+  echo "==> Uploading to Apple for notarization"
+  export_archive upload "$OUT/upload"
+  finish_release
+}
+
+# Everything after the upload.
+finish_release() {
+  local version zip
+  wait_for_notarization
+
+  version="$(plutil -extract CFBundleShortVersionString raw "$OUT/notarized/Hueline.app/Contents/Info.plist")"
+  zip="$OUT/Hueline-$version.zip"
+  rm -f "$zip"
+  ditto -c -k --sequesterRsrc --keepParent "$OUT/notarized/Hueline.app" "$zip"
+  rm -rf "$OUT/notarized"
+
+  # Check what users will unpack, not the app the zip was made from.
+  rm -rf "$OUT/unpacked"
+  mkdir "$OUT/unpacked"
+  ditto -x -k "$zip" "$OUT/unpacked"
+  check_release "$OUT/unpacked/Hueline.app"
+  rm -rf "$OUT/unpacked"
+
+  echo "==> Ready to publish: $zip"
+  echo "    SHA-256: $(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
+}
+
+case "${1:-}" in
+  "") build_release ;;
+  --continue)
+    [ $# -eq 1 ] || usage
+    grep -q "EXPORT SUCCEEDED" "$OUT/upload.log" 2>/dev/null || fail "Nothing was uploaded yet"
+    read_team
+    finish_release
+    ;;
+  --local)
+    [ $# -eq 1 ] || usage
+    build_local
+    ;;
+  --check)
+    [ $# -eq 2 ] || usage
+    check "$2"
+    ;;
+  --check-release)
+    [ $# -eq 2 ] || usage
+    read_team
+    check_release "$2"
+    ;;
+  *) usage ;;
+esac

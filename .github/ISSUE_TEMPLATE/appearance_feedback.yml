@@ -1,0 +1,62 @@
+name: How does it look on your Mac?
+description: Especially macOS 15 and 26, Intel Macs and displays with a camera cutout
+title: "[Look] "
+body:
+  - type: markdown
+    attributes:
+      value: "\"Everything looks right\" is useful feedback too. Thank you!"
+  - type: textarea
+    id: look
+    attributes:
+      label: How does it look?
+      description: Is the text readable? Does the color cover the menu bar exactly? Is anything too tall, too short or in the wrong place?
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu → About This Mac.
+      placeholder: "15.7"
+    validations:
+      required: true
+  - type: input
+    id: mac-model
+    attributes:
+      label: Mac model
+      description: Apple menu → About This Mac. Leave out the serial number.
+    validations:
+      required: true
+  - type: dropdown
+    id: processor
+    attributes:
+      label: Processor
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: display
+    attributes:
+      label: Which display is this about?
+      multiple: true
+      options:
+        - Built-in, with a notch
+        - Built-in, with a camera cutout
+        - Built-in, without a notch or cutout
+        - External display
+    validations:
+      required: true
+  - type: input
+    id: version-theme
+    attributes:
+      label: Hueline version and theme
+      placeholder: 0.9.0, Ocean
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Very helpful, but optional. **Issues are public.** Crop the picture to the menu bar and check that no name, email address, notification or window with personal information is visible. Screenshots do not show a notch; a photo of the display does.

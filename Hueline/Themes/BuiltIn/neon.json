@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "neon",
+  "name": "Neon",
+  "category": "playful",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#931264", "position": 0 },
+        { "color": "#6C1C93", "position": 0.5 },
+        { "color": "#0B3CAD", "position": 1 }
+      ]
+    },
+    "opacity": 0.75
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#F7A1D3", "position": 0 },
+        { "color": "#DCA3F5", "position": 0.5 },
+        { "color": "#A0BBFA", "position": 1 }
+      ]
+    },
+    "opacity": 0.67
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "graphite",
+  "name": "Graphite",
+  "category": "minimal",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#323D4C", "position": 0 },
+        { "color": "#374656", "position": 0.5 },
+        { "color": "#333D4D", "position": 1 }
+      ]
+    },
+    "opacity": 0.76
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#98A7B8", "position": 0 },
+        { "color": "#A6B5C5", "position": 0.5 },
+        { "color": "#92A3B6", "position": 1 }
+      ]
+    },
+    "opacity": 0.76
+  }
+}

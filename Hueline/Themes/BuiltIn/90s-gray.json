@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "90s-gray",
+  "name": "90s Gray",
+  "category": "retro",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#4D4638", "position": 0 },
+        { "color": "#39332A", "position": 0.5 },
+        { "color": "#1A1814", "position": 1 }
+      ]
+    },
+    "opacity": 0.77
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#F1EFE7", "position": 0 },
+        { "color": "#D3CFC3", "position": 0.5 },
+        { "color": "#BDB8AA", "position": 1 }
+      ]
+    },
+    "opacity": 0.67
+  }
+}

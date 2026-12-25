@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "ocean",
+  "name": "Ocean",
+  "category": "gradient",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#173B8E", "position": 0 },
+        { "color": "#10486E", "position": 0.5 },
+        { "color": "#0B464D", "position": 1 }
+      ]
+    },
+    "opacity": 0.75
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#AAC3EE", "position": 0 },
+        { "color": "#80C4E7", "position": 0.5 },
+        { "color": "#71D1D6", "position": 1 }
+      ]
+    },
+    "opacity": 0.66
+  }
+}

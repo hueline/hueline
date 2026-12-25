@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as it should
+title: "[Bug] "
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened, and how can it be repeated?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Open the panel
+        2. Choose a theme
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: hueline-version
+    attributes:
+      label: Hueline version
+      description: Shown at the bottom of Hueline's settings.
+      placeholder: "0.9.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu → About This Mac.
+      placeholder: "26.1"
+    validations:
+      required: true
+  - type: input
+    id: mac-model
+    attributes:
+      label: Mac model
+      description: Apple menu → About This Mac. Leave out the serial number.
+    validations:
+      required: true
+  - type: dropdown
+    id: processor
+    attributes:
+      label: Processor
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: displays
+    attributes:
+      label: Number of displays
+      options:
+        - "1"
+        - "2"
+        - 3 or more
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Optional. **Issues are public.** Crop the picture to the menu bar and check that no name, email address, notification or window with personal information is visible.

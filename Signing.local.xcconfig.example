@@ -1,0 +1,7 @@
+// Only needed to publish Hueline with a Developer ID (scripts/build-release.sh).
+// Building it for yourself needs neither this file nor an Apple account.
+//
+// Copy this file to Signing.local.xcconfig, which git ignores, and put your
+// Team ID there (developer.apple.com/account, "Membership details").
+// Never put a password or key in it.
+DEVELOPMENT_TEAM = YOURTEAMID

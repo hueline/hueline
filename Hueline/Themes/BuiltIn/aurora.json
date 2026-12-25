@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "aurora",
+  "name": "Aurora",
+  "category": "gradient",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#11482B", "position": 0 },
+        { "color": "#114D45", "position": 0.5 },
+        { "color": "#562C76", "position": 1 }
+      ]
+    },
+    "opacity": 0.76
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#81D3A3", "position": 0 },
+        { "color": "#66CCC2", "position": 0.5 },
+        { "color": "#D2B7EA", "position": 1 }
+      ]
+    },
+    "opacity": 0.66
+  }
+}

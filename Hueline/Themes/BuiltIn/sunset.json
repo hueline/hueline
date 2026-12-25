@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "sunset",
+  "name": "Sunset",
+  "category": "gradient",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#2C1D4A", "position": 0 },
+        { "color": "#5A2652", "position": 0.5 },
+        { "color": "#82352F", "position": 1 }
+      ]
+    },
+    "opacity": 0.78
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#F8D8C6", "position": 0 },
+        { "color": "#F4C6CC", "position": 0.5 },
+        { "color": "#DCCDEE", "position": 1 }
+      ]
+    },
+    "opacity": 0.59
+  }
+}

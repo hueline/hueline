@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "pastel",
+  "name": "Pastel",
+  "category": "playful",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#513279", "position": 0 },
+        { "color": "#2C3F6B", "position": 0.33 },
+        { "color": "#20473D", "position": 0.67 },
+        { "color": "#643146", "position": 1 }
+      ]
+    },
+    "opacity": 0.75
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 90,
+      "stops": [
+        { "color": "#F2B0C0", "position": 0 },
+        { "color": "#CFB3EF", "position": 0.33 },
+        { "color": "#98C8EA", "position": 0.67 },
+        { "color": "#6FD5A2", "position": 1 }
+      ]
+    },
+    "opacity": 0.64
+  }
+}

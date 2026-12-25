@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "id": "terminal-green",
+  "name": "Terminal Green",
+  "category": "retro",
+  "author": "Hueline",
+  "version": "1.0",
+  "forLightText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#0D511E", "position": 0 },
+        { "color": "#0C471D", "position": 0.5 },
+        { "color": "#0A3C1B", "position": 1 }
+      ]
+    },
+    "opacity": 0.76
+  },
+  "forDarkText": {
+    "fill": {
+      "type": "linearGradient",
+      "angle": 180,
+      "stops": [
+        { "color": "#96D898", "position": 0 },
+        { "color": "#81D089", "position": 0.5 },
+        { "color": "#72C880", "position": 1 }
+      ]
+    },
+    "opacity": 0.68
+  }
+}

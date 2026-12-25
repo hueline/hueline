@@ -1,0 +1,103 @@
+# Builds Hueline once and starts that same app on older macOS versions, on Apple
+# silicon and Intel. Checks that it opens and does not crash, not how it looks.
+#
+# Started by hand only: gh workflow run launch-test.yml
+# Needs no secrets and no Apple account; the app is ad-hoc signed.
+name: Launch test
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-test
+
+jobs:
+  build:
+    name: Build
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      # The Xcode version Hueline is developed with, not the machine's default.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get XcodeGen
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --output xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d xcodegen-release
+          echo "$RUNNER_TEMP/xcodegen-release/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Build for Apple silicon and Intel
+        run: |
+          xcodebuild -version
+          scripts/build-release.sh --local
+          # Zipped here: an artifact would lose the links inside the app.
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Hueline.app Hueline.zip
+          shasum -a 256 Hueline.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: Hueline.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  launch:
+    name: ${{ matrix.machine }}
+    needs: build
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 10
+    strategy:
+      # One failing macOS version must not hide the results of the others.
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: app
+
+      # On this machine macOS's icon service crashes again and again, because the
+      # virtual graphics card is missing something, and every app that asks for
+      # an icon waits forever. With this setting the service only logs the
+      # problem. See https://github.com/actions/runner-images/issues/14751
+      - name: Repair the icon service of this machine
+        if: matrix.machine == 'macos-26-intel'
+        run: |
+          name=com.apple.iconservices.iconservicesagent
+          plist="$RUNNER_TEMP/$name.plist"
+          plutil -convert xml1 -o "$plist" "/System/Library/LaunchAgents/$name.plist"
+          plutil -remove EnvironmentVariables "$plist" 2>/dev/null || true
+          plutil -insert EnvironmentVariables -json '{"MTL_ERROR_MODE":"nslog"}' "$plist"
+          launchctl bootout "gui/$UID/$name" || true
+          launchctl enable "gui/$UID/$name"
+          launchctl bootstrap "gui/$UID" "$plist"
+
+      - name: Start Hueline twice
+        run: |
+          shasum -a 256 app/Hueline.zip
+          ditto -x -k app/Hueline.zip app
+          scripts/launch-test.sh app/Hueline.app results
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-${{ matrix.machine }}
+          path: results/*.png
+          if-no-files-found: ignore
+          retention-days: 7
