@@ -26,7 +26,7 @@ Without an Apple account, `scripts/build-release.sh --local` builds an ad-hoc si
 
 ## Debug symbols
 
-A published app contains no debug symbols, so a crash report from a user shows only addresses for Hueline's own code. The script keeps the symbols of every finished version in `symbols/Hueline-<version>.dSYM.zip` and stops if they are missing or do not belong to the app in the zip. A new build has other symbols, so they cannot be made again later.
+A published app contains no debug symbols, so a crash report from a user shows only addresses for Hueline's own code. The script keeps the symbols of every finished version in `symbols/Hueline-<version>.dSYM.zip` and stops if they are missing or do not belong to the app in the zip. After any change to the code or a new version of Xcode, the symbols of an older version cannot be made again.
 
 **Never publish them**, not on GitHub Releases either: they contain the builder's user name. Git ignores the folder. Do not delete it together with `build/`, and keep a private copy somewhere else.
 
