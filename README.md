@@ -120,6 +120,10 @@ This generates `Hueline.xcodeproj`, builds a Debug version into `./build`, quits
 
 Everything in Hueline today will stay free. If I add bigger extras later, some may be an optional one-time purchase. No subscriptions.
 
+## Support
+
+Hueline is free. If you like it, you can [buy me a coffee](https://buymeacoffee.com/wyhex). It is optional and does not unlock anything.
+
 ## License
 
 Hueline is licensed under the [GNU General Public License v3.0](LICENSE). It includes third-party software under its own licenses, listed in [ThirdPartyLicenses.txt](Hueline/Resources/ThirdPartyLicenses.txt) and in Hueline's settings.
