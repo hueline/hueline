@@ -16,6 +16,9 @@ DerivedData/
 *.dSYM/
 *.dSYM.zip
 
+# Debug symbols of finished versions; they contain the builder's user name
+symbols/
+
 # The maintainer's Team ID (see Signing.local.xcconfig.example)
 Signing.local.xcconfig
 

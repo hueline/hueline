@@ -12,6 +12,9 @@
 # and the app has the update feed's address and public key, Apple's notarization
 # ticket attached and passes Gatekeeper.
 #
+# Keeps the debug symbols (dSYM) of every finished version in ./symbols, to read
+# crash reports. They contain the builder's user name: never publish them.
+#
 # Needs a Developer ID Application certificate and the update signing key in the
 # keychain and the Team ID in Signing.local.xcconfig (see docs/releasing.md).
 #
@@ -38,6 +41,8 @@ SIGNING="$ROOT/Signing.local.xcconfig"
 # The folder of one version, see use_version. --signed has its own.
 OUT=""
 ARCHIVE=""
+# The debug symbols of finished versions. Not in ./build, which can be deleted.
+SYMBOLS="$ROOT/symbols"
 # Build settings that replace the version in project.yml, for --trial.
 VERSION_SETTINGS=()
 # Built into every published app. The address must never change: installed
@@ -182,6 +187,28 @@ check_no_feed() {
   echo "    Updates: none, the app never goes online"
 }
 
+# The UUIDs of a binary or of debug symbols, one line for each processor type.
+uuids() { dwarfdump --uuid "$1" | awk '{ print $2 }'; }
+
+# A crash report can only be read with the symbols of exactly the build that
+# crashed: every binary needs symbols with its UUID.
+check_symbols() {
+  local app="$1" symbols="$ARCHIVE/dSYMs" own file uuid known
+  own="$symbols/Hueline.app.dSYM/Contents/Resources/DWARF/Hueline"
+  [ -f "$own" ] || fail "The build has no debug symbols (dSYM)"
+  # Symbols made from a stripped binary have the right UUID, but no source files.
+  LC_ALL=C grep -a -q "HuelineApp.swift" "$own" || fail "The debug symbols are empty"
+  known="$(find "$symbols" -path '*/DWARF/*' -type f -print0 | while IFS= read -r -d '' file; do uuids "$file"; done)"
+  while IFS= read -r -d '' file; do
+    for uuid in $(uuids "$file"); do
+      grep -q -F -x "$uuid" <<<"$known" || fail "No debug symbols for ${file#"$app/"} ($uuid)"
+    done
+  done < <(binaries "$app")
+  echo "    Debug symbols: complete, they belong to this build"
+}
+
+symbols_file() { echo "$SYMBOLS/Hueline-$1.dSYM.zip"; }
+
 check_release() {
   check "$1"
   check_developer_id "$1"
@@ -318,12 +345,15 @@ build_signed() {
   check "$OUT/signed/Hueline.app"
   check_developer_id "$OUT/signed/Hueline.app"
   check_feed "$OUT/signed/Hueline.app"
+  check_symbols "$OUT/signed/Hueline.app"
 }
 
 build_release() {
   # A finished zip may already be published, and Apple's approval belongs to it.
   [ -z "$(find "$OUT" -maxdepth 1 -name 'Hueline-*.zip' 2>/dev/null)" ] \
     || fail "There is already a finished zip in $OUT. Move it away to build this version again."
+  [ ! -e "$(symbols_file "${OUT##*/}")" ] \
+    || fail "This version was already finished: $(symbols_file "${OUT##*/}") exists. Move it away to build it again."
   build_signed
   [ "$(info "$OUT/signed/Hueline.app" CFBundleShortVersionString)" = "${OUT##*/}" ] \
     || fail "The app does not have the version ${OUT##*/}"
@@ -350,10 +380,14 @@ finish_release() {
   mkdir "$OUT/unpacked"
   ditto -x -k "$zip" "$OUT/unpacked"
   check_release "$OUT/unpacked/Hueline.app"
+  check_symbols "$OUT/unpacked/Hueline.app"
   rm -rf "$OUT/unpacked"
+  mkdir -p "$SYMBOLS"
+  ditto -c -k --keepParent "$ARCHIVE/dSYMs" "$(symbols_file "$version")"
 
   echo "==> Ready to publish: $zip"
   echo "    SHA-256: $(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
+  echo "    Debug symbols, never publish them: $(symbols_file "$version")"
   echo "    Next: scripts/prepare-update.sh, see docs/releasing.md"
 }
 

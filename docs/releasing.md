@@ -24,6 +24,16 @@ The script also adds the update feed's address and the public key, and refuses t
 
 Without an Apple account, `scripts/build-release.sh --local` builds an ad-hoc signed app for your own Mac. Its Hardened Runtime is off, because with an ad-hoc signature macOS would refuse to load Sparkle.
 
+## Debug symbols
+
+A published app contains no debug symbols, so a crash report from a user shows only addresses for Hueline's own code. The script keeps the symbols of every finished version in `symbols/Hueline-<version>.dSYM.zip` and stops if they are missing or do not belong to the app in the zip. A new build has other symbols, so they cannot be made again later.
+
+**Never publish them**, not on GitHub Releases either: they contain the builder's user name. Git ignores the folder. Do not delete it together with `build/`, and keep a private copy somewhere else.
+
+To read a crash report, unpack the file and take the load address of Hueline from the list "Binary Images" and an address from the crashed thread. Use `x86_64` for an Intel Mac:
+
+`xcrun atos -arch arm64 -o dSYMs/Hueline.app.dSYM/Contents/Resources/DWARF/Hueline -l <load address> <address>`
+
 ## The lowest macOS version
 
 Hueline needs **macOS 15** or later. The app gets this from `project.yml`, and `scripts/prepare-update.sh` copies it from the app into the update feed, so that Sparkle does not offer the update to a Mac with an older macOS. One place is written by hand for every release, the release notes: "Requires macOS 15 or later."
@@ -83,4 +93,4 @@ The test above uses an ad-hoc signed app. This one updates the finished, notariz
 3. Serve it: `scripts/serve-update-test.py build/update-trial`
 4. Send Hueline there for the time of the test: `defaults write io.github.hueline.Hueline SUFeedURL http://localhost:8017/appcast.xml`
 5. Settings → "Check for Updates…" → install.
-6. Clean up: stop the server, remove the address with `defaults delete io.github.hueline.Hueline SUFeedURL`, install the finished version again, and delete the trial version, its zip and `build/update-trial/`.
+6. Clean up: stop the server, remove the address with `defaults delete io.github.hueline.Hueline SUFeedURL`, install the finished version again, and delete the trial version's folder in `build/release/`, its file in `symbols/` and `build/update-trial/`.
